@@ -16,6 +16,7 @@ pub enum Error {
     BadProtocol,
     BadLength,
     UnsupportedFunction(u8),
+    BadQuantity,
 }
 
 fn get_u16(bytes: &[u8], offset: usize) -> Option<u16> {
@@ -69,6 +70,10 @@ pub fn decode(bytes: &[u8]) -> Result<Adu, Error> {
     let unit = *bytes.get(6).ok_or(Error::Truncated)?;
     let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
     let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
+
+    if qty == 0 || qty > 125 {
+        return Err(Error::BadQuantity);
+    }
 
     Ok(Adu {
         tid,
