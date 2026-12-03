@@ -23,6 +23,7 @@ pub enum Response {
     ReadHoldingRegisters { values: Vec<u16> },
     WriteSingleRegister { addr: u16, value: u16 },
     WriteMultipleRegisters { addr: u16, qty: u16 },
+    Exception { function: u8, code: u8 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,6 +40,9 @@ pub enum Error {
     UnsupportedFunction(u8),
     BadQuantity,
 }
+
+const MAX_READ_REGS: u16 = 125;
+const MAX_WRITE_REGS: u16 = 123;
 
 fn get_u16(bytes: &[u8], offset: usize) -> Option<u16> {
     let high = bytes.get(offset)?;
@@ -76,7 +80,7 @@ fn fc3_request(bytes: &[u8]) -> Result<Request, Error> {
     }
     let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
     let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
-    if qty == 0 || qty > 125 {
+    if qty == 0 || qty > MAX_READ_REGS {
         return Err(Error::BadQuantity);
     }
     Ok(Request::ReadHoldingRegisters { addr, qty })
@@ -89,7 +93,7 @@ fn fc3_response(bytes: &[u8]) -> Result<Response, Error> {
         return Err(Error::BadLength);
     }
     let n = byte_count / 2;
-    if n == 0 || n > 125 {
+    if n == 0 || u16::from(n) > MAX_READ_REGS {
         return Err(Error::BadQuantity);
     }
     let values = get_values(bytes, 9, n)?;
@@ -120,7 +124,7 @@ fn fc16_request(bytes: &[u8]) -> Result<Request, Error> {
     if usize::from(byte_count) != counted {
         return Err(Error::BadLength);
     }
-    if qty == 0 || qty > 123 {
+    if qty == 0 || qty > MAX_WRITE_REGS {
         return Err(Error::BadQuantity);
     }
     let values = get_values(bytes, 13, byte_count / 2)?;
@@ -133,7 +137,7 @@ fn fc16_response(bytes: &[u8]) -> Result<Response, Error> {
     }
     let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
     let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
-    if qty == 0 || qty > 123 {
+    if qty == 0 || qty > MAX_WRITE_REGS {
         return Err(Error::BadQuantity);
     }
     Ok(Response::WriteMultipleRegisters { addr, qty })
@@ -142,33 +146,30 @@ fn fc16_response(bytes: &[u8]) -> Result<Response, Error> {
 pub fn encode(adu: &Adu) -> Result<Vec<u8>, Error> {
     let pdu = match &adu.pdu {
         Pdu::Request(Request::ReadHoldingRegisters { addr, qty }) => {
-            if *qty == 0 || *qty > 125 {
+            if *qty == 0 || *qty > MAX_READ_REGS {
                 return Err(Error::BadQuantity);
             }
-            let mut pdu = Vec::new();
-            pdu.push(3);
+            let mut pdu = vec![3];
             pdu.extend_from_slice(&addr.to_be_bytes());
             pdu.extend_from_slice(&qty.to_be_bytes());
             pdu
         }
         Pdu::Request(Request::WriteSingleRegister { addr, value })
         | Pdu::Response(Response::WriteSingleRegister { addr, value }) => {
-            let mut pdu = Vec::new();
-            pdu.push(6);
+            let mut pdu = vec![6];
             pdu.extend_from_slice(&addr.to_be_bytes());
             pdu.extend_from_slice(&value.to_be_bytes());
             pdu
         }
         Pdu::Request(Request::WriteMultipleRegisters { addr, values }) => {
             let n = values.len();
-            if n == 0 || n > 123 {
+            if n == 0 || n > usize::from(MAX_WRITE_REGS) {
                 return Err(Error::BadQuantity);
             }
             let qty = u16::try_from(n).map_err(|_| Error::BadLength)?;
             let byte_count = n.checked_mul(2).ok_or(Error::BadLength)?;
             let byte_count = u8::try_from(byte_count).map_err(|_| Error::BadLength)?;
-            let mut pdu = Vec::new();
-            pdu.push(16);
+            let mut pdu = vec![16];
             pdu.extend_from_slice(&addr.to_be_bytes());
             pdu.extend_from_slice(&qty.to_be_bytes());
             pdu.push(byte_count);
@@ -179,28 +180,31 @@ pub fn encode(adu: &Adu) -> Result<Vec<u8>, Error> {
         }
         Pdu::Response(Response::ReadHoldingRegisters { values }) => {
             let n = values.len();
-            if n == 0 || n > 125 {
+            if n == 0 || n > usize::from(MAX_READ_REGS) {
                 return Err(Error::BadQuantity);
             }
             let byte_count = n.checked_mul(2).ok_or(Error::BadLength)?;
             let byte_count = u8::try_from(byte_count).map_err(|_| Error::BadLength)?;
-            let mut pdu = Vec::new();
-            pdu.push(3);
-            pdu.push(byte_count);
+            let mut pdu = vec![3, byte_count];
             for value in values {
                 pdu.extend_from_slice(&value.to_be_bytes());
             }
             pdu
         }
         Pdu::Response(Response::WriteMultipleRegisters { addr, qty }) => {
-            if *qty == 0 || *qty > 123 {
+            if *qty == 0 || *qty > MAX_WRITE_REGS {
                 return Err(Error::BadQuantity);
             }
-            let mut pdu = Vec::new();
-            pdu.push(16);
+            let mut pdu = vec![16];
             pdu.extend_from_slice(&addr.to_be_bytes());
             pdu.extend_from_slice(&qty.to_be_bytes());
             pdu
+        }
+        Pdu::Response(Response::Exception { function, code }) => {
+            if *function == 0 || *function > 0x7F {
+                return Err(Error::UnsupportedFunction(*function));
+            }
+            vec![*function | 0x80, *code]
         }
     };
     let length = pdu.len().checked_add(1).ok_or(Error::BadLength)?;
@@ -224,6 +228,20 @@ pub fn decode(bytes: &[u8], direction: Direction) -> Result<Adu, Error> {
     }
     let (tid, unit) = mbap(bytes)?;
     let function = *bytes.get(7).ok_or(Error::Truncated)?;
+    if direction == Direction::Response && function & 0x80 != 0 {
+        if bytes.len() != 9 {
+            return Err(Error::BadLength);
+        }
+        let code = *bytes.get(8).ok_or(Error::Truncated)?;
+        return Ok(Adu {
+            tid,
+            unit,
+            pdu: Pdu::Response(Response::Exception {
+                function: function & 0x7F,
+                code,
+            }),
+        });
+    }
     let pdu = match (direction, function) {
         (Direction::Request, 3) => Pdu::Request(fc3_request(bytes)?),
         (Direction::Response, 3) => Pdu::Response(fc3_response(bytes)?),
