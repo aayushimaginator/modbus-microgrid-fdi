@@ -14,11 +14,15 @@ pub enum Pdu {
 #[derive(Debug, PartialEq, Clone)]
 pub enum Request {
     ReadHoldingRegisters { addr: u16, qty: u16 },
+    WriteSingleRegister { addr: u16, value: u16 },
+    WriteMultipleRegisters { addr: u16, values: Vec<u16> },
 }
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Response {
     ReadHoldingRegisters { values: Vec<u16> },
+    WriteSingleRegister { addr: u16, value: u16 },
+    WriteMultipleRegisters { addr: u16, qty: u16 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,6 +46,15 @@ fn get_u16(bytes: &[u8], offset: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*high, *low]))
 }
 
+fn get_values(bytes: &[u8], mut offset: usize, n: u8) -> Result<Vec<u16>, Error> {
+    let mut values = Vec::with_capacity(usize::from(n));
+    for _ in 0..n {
+        values.push(get_u16(bytes, offset).ok_or(Error::Truncated)?);
+        offset = offset.checked_add(2).ok_or(Error::Truncated)?;
+    }
+    Ok(values)
+}
+
 fn mbap(bytes: &[u8]) -> Result<(u16, u8), Error> {
     let protocol = get_u16(bytes, 2).ok_or(Error::Truncated)?;
     if protocol != 0 {
@@ -57,6 +70,75 @@ fn mbap(bytes: &[u8]) -> Result<(u16, u8), Error> {
     Ok((tid, unit))
 }
 
+fn fc3_request(bytes: &[u8]) -> Result<Request, Error> {
+    if bytes.len() != 12 {
+        return Err(Error::BadLength);
+    }
+    let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
+    let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
+    if qty == 0 || qty > 125 {
+        return Err(Error::BadQuantity);
+    }
+    Ok(Request::ReadHoldingRegisters { addr, qty })
+}
+
+fn fc3_response(bytes: &[u8]) -> Result<Response, Error> {
+    let byte_count = *bytes.get(8).ok_or(Error::Truncated)?;
+    let counted = bytes.len().checked_sub(9).ok_or(Error::BadLength)?;
+    if byte_count % 2 != 0 || usize::from(byte_count) != counted {
+        return Err(Error::BadLength);
+    }
+    let n = byte_count / 2;
+    if n == 0 || n > 125 {
+        return Err(Error::BadQuantity);
+    }
+    let values = get_values(bytes, 9, n)?;
+    Ok(Response::ReadHoldingRegisters { values })
+}
+
+fn fc6(bytes: &[u8]) -> Result<(u16, u16), Error> {
+    if bytes.len() != 12 {
+        return Err(Error::BadLength);
+    }
+    let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
+    let value = get_u16(bytes, 10).ok_or(Error::Truncated)?;
+    Ok((addr, value))
+}
+
+fn fc16_request(bytes: &[u8]) -> Result<Request, Error> {
+    if bytes.len() < 13 {
+        return Err(Error::BadLength);
+    }
+    let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
+    let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
+    let byte_count = *bytes.get(12).ok_or(Error::Truncated)?;
+    let doubled = qty.checked_mul(2).ok_or(Error::BadLength)?;
+    if u16::from(byte_count) != doubled {
+        return Err(Error::BadLength);
+    }
+    let counted = bytes.len().checked_sub(13).ok_or(Error::BadLength)?;
+    if usize::from(byte_count) != counted {
+        return Err(Error::BadLength);
+    }
+    if qty == 0 || qty > 123 {
+        return Err(Error::BadQuantity);
+    }
+    let values = get_values(bytes, 13, byte_count / 2)?;
+    Ok(Request::WriteMultipleRegisters { addr, values })
+}
+
+fn fc16_response(bytes: &[u8]) -> Result<Response, Error> {
+    if bytes.len() != 12 {
+        return Err(Error::BadLength);
+    }
+    let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
+    let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
+    if qty == 0 || qty > 123 {
+        return Err(Error::BadQuantity);
+    }
+    Ok(Response::WriteMultipleRegisters { addr, qty })
+}
+
 pub fn encode(adu: &Adu) -> Result<Vec<u8>, Error> {
     let pdu = match &adu.pdu {
         Pdu::Request(Request::ReadHoldingRegisters { addr, qty }) => {
@@ -67,6 +149,32 @@ pub fn encode(adu: &Adu) -> Result<Vec<u8>, Error> {
             pdu.push(3);
             pdu.extend_from_slice(&addr.to_be_bytes());
             pdu.extend_from_slice(&qty.to_be_bytes());
+            pdu
+        }
+        Pdu::Request(Request::WriteSingleRegister { addr, value })
+        | Pdu::Response(Response::WriteSingleRegister { addr, value }) => {
+            let mut pdu = Vec::new();
+            pdu.push(6);
+            pdu.extend_from_slice(&addr.to_be_bytes());
+            pdu.extend_from_slice(&value.to_be_bytes());
+            pdu
+        }
+        Pdu::Request(Request::WriteMultipleRegisters { addr, values }) => {
+            let n = values.len();
+            if n == 0 || n > 123 {
+                return Err(Error::BadQuantity);
+            }
+            let qty = u16::try_from(n).map_err(|_| Error::BadLength)?;
+            let byte_count = n.checked_mul(2).ok_or(Error::BadLength)?;
+            let byte_count = u8::try_from(byte_count).map_err(|_| Error::BadLength)?;
+            let mut pdu = Vec::new();
+            pdu.push(16);
+            pdu.extend_from_slice(&addr.to_be_bytes());
+            pdu.extend_from_slice(&qty.to_be_bytes());
+            pdu.push(byte_count);
+            for value in values {
+                pdu.extend_from_slice(&value.to_be_bytes());
+            }
             pdu
         }
         Pdu::Response(Response::ReadHoldingRegisters { values }) => {
@@ -82,6 +190,16 @@ pub fn encode(adu: &Adu) -> Result<Vec<u8>, Error> {
             for value in values {
                 pdu.extend_from_slice(&value.to_be_bytes());
             }
+            pdu
+        }
+        Pdu::Response(Response::WriteMultipleRegisters { addr, qty }) => {
+            if *qty == 0 || *qty > 123 {
+                return Err(Error::BadQuantity);
+            }
+            let mut pdu = Vec::new();
+            pdu.push(16);
+            pdu.extend_from_slice(&addr.to_be_bytes());
+            pdu.extend_from_slice(&qty.to_be_bytes());
             pdu
         }
     };
@@ -106,39 +224,20 @@ pub fn decode(bytes: &[u8], direction: Direction) -> Result<Adu, Error> {
     }
     let (tid, unit) = mbap(bytes)?;
     let function = *bytes.get(7).ok_or(Error::Truncated)?;
-    if function != 3 {
-        return Err(Error::UnsupportedFunction(function));
-    }
-    let pdu = match direction {
-        Direction::Request => {
-            if bytes.len() != 12 {
-                return Err(Error::BadLength);
-            }
-            let addr = get_u16(bytes, 8).ok_or(Error::Truncated)?;
-            let qty = get_u16(bytes, 10).ok_or(Error::Truncated)?;
-            if qty == 0 || qty > 125 {
-                return Err(Error::BadQuantity);
-            }
-            Pdu::Request(Request::ReadHoldingRegisters { addr, qty })
+    let pdu = match (direction, function) {
+        (Direction::Request, 3) => Pdu::Request(fc3_request(bytes)?),
+        (Direction::Response, 3) => Pdu::Response(fc3_response(bytes)?),
+        (Direction::Request, 6) => {
+            let (addr, value) = fc6(bytes)?;
+            Pdu::Request(Request::WriteSingleRegister { addr, value })
         }
-        Direction::Response => {
-            let byte_count = *bytes.get(8).ok_or(Error::Truncated)?;
-            let counted = bytes.len().checked_sub(9).ok_or(Error::BadLength)?;
-            if byte_count % 2 != 0 || usize::from(byte_count) != counted {
-                return Err(Error::BadLength);
-            }
-            let n = byte_count / 2;
-            if n == 0 || n > 125 {
-                return Err(Error::BadQuantity);
-            }
-            let mut values = Vec::with_capacity(usize::from(n));
-            let mut offset = 9;
-            for _ in 0..n {
-                values.push(get_u16(bytes, offset).ok_or(Error::Truncated)?);
-                offset = offset.checked_add(2).ok_or(Error::Truncated)?;
-            }
-            Pdu::Response(Response::ReadHoldingRegisters { values })
+        (Direction::Response, 6) => {
+            let (addr, value) = fc6(bytes)?;
+            Pdu::Response(Response::WriteSingleRegister { addr, value })
         }
+        (Direction::Request, 16) => Pdu::Request(fc16_request(bytes)?),
+        (Direction::Response, 16) => Pdu::Response(fc16_response(bytes)?),
+        (_, code) => return Err(Error::UnsupportedFunction(code)),
     };
     Ok(Adu { tid, unit, pdu })
 }

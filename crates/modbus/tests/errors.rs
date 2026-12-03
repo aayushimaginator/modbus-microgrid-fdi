@@ -29,7 +29,10 @@ fn length_field_mismatch() {
 
 #[test]
 fn unsupported_function_code() {
-    assert_eq!(decode(&with(7, 6), REQ), Err(Error::UnsupportedFunction(6)));
+    assert_eq!(
+        decode(&with(7, 0x2B), REQ),
+        Err(Error::UnsupportedFunction(0x2B))
+    );
 }
 
 #[test]
