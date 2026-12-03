@@ -1,3 +1,6 @@
+mod framer;
+pub use framer::Framer;
+
 #[derive(Debug, PartialEq, Clone)]
 pub struct Adu {
     pub tid: u16,
@@ -50,8 +53,8 @@ fn get_u16(bytes: &[u8], offset: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*high, *low]))
 }
 
-fn get_values(bytes: &[u8], mut offset: usize, n: u8) -> Result<Vec<u16>, Error> {
-    let mut values = Vec::with_capacity(usize::from(n));
+fn get_values(bytes: &[u8], mut offset: usize, n: usize) -> Result<Vec<u16>, Error> {
+    let mut values = Vec::with_capacity(n);
     for _ in 0..n {
         values.push(get_u16(bytes, offset).ok_or(Error::Truncated)?);
         offset = offset.checked_add(2).ok_or(Error::Truncated)?;
@@ -92,8 +95,8 @@ fn fc3_response(bytes: &[u8]) -> Result<Response, Error> {
     if byte_count % 2 != 0 || usize::from(byte_count) != counted {
         return Err(Error::BadLength);
     }
-    let n = byte_count / 2;
-    if n == 0 || u16::from(n) > MAX_READ_REGS {
+    let n = usize::from(byte_count) / 2;
+    if n == 0 || n > usize::from(MAX_READ_REGS) {
         return Err(Error::BadQuantity);
     }
     let values = get_values(bytes, 9, n)?;
@@ -127,7 +130,7 @@ fn fc16_request(bytes: &[u8]) -> Result<Request, Error> {
     if qty == 0 || qty > MAX_WRITE_REGS {
         return Err(Error::BadQuantity);
     }
-    let values = get_values(bytes, 13, byte_count / 2)?;
+    let values = get_values(bytes, 13, usize::from(byte_count) / 2)?;
     Ok(Request::WriteMultipleRegisters { addr, values })
 }
 
