@@ -1,3 +1,5 @@
+mod rng;
+pub use rng::Rng;
 use std::f64::consts::PI;
 
 pub const NOMINAL_HZ: f64 = 50.0;
