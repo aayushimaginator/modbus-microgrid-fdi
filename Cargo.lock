@@ -28,3 +28,12 @@ dependencies = [
 [[package]]
 name = "plant"
 version = "0.1.0"
+
+[[package]]
+name = "sim"
+version = "0.1.0"
+dependencies = [
+ "modbus",
+ "nodes",
+ "plant",
+]

@@ -1,0 +1,9 @@
+[package]
+name = "sim"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+plant = { path = "../plant" }
+nodes = { path = "../nodes" }
+modbus = { path = "../modbus" }

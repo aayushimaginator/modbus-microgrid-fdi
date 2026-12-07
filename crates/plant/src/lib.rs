@@ -54,6 +54,10 @@ impl Grid {
     pub fn n(&self) -> usize {
         self.m.len()
     }
+
+    pub fn damping(&self) -> &[f64] {
+        &self.d
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
