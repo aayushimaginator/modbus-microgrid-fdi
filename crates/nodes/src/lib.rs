@@ -1,3 +1,5 @@
+mod master;
+pub use master::{Master, PollReport};
 mod bank;
 pub use bank::{Bank, Link};
 use modbus::{Request, Response};
