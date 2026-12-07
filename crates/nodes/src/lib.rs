@@ -1,3 +1,5 @@
+mod bank;
+pub use bank::{Bank, Link};
 use modbus::{Request, Response};
 use std::f64::consts::PI;
 
