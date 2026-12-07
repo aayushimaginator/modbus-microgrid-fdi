@@ -164,7 +164,13 @@ impl Sim {
         let unit = u8::try_from(node.checked_add(1)?).ok()?;
         Some(self.bank.try_borrow().ok()?.node(unit)?.secondary_mhz())
     }
+    pub fn bank_handle(&self) -> Rc<RefCell<Bank>> {
+        Rc::clone(&self.bank)
+    }
 
+    pub fn set_wire(&mut self, wire: Box<dyn Link>) {
+        self.wire = wire;
+    }
     pub fn last_report(&self) -> Option<&PollReport> {
         self.last_report.as_ref()
     }
