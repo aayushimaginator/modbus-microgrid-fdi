@@ -1,6 +1,6 @@
 use crate::Node;
 use modbus::{Adu, Direction, Error, Pdu, Response, decode, encode};
-use std::collections::BTreeMap;
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 pub trait Link {
     fn exchange(&mut self, frame: &[u8]) -> Option<Vec<u8>>;
@@ -79,4 +79,9 @@ fn header(frame: &[u8]) -> Option<(u16, u8, u8)> {
     let unit = *frame.get(6)?;
     let function = *frame.get(7)?;
     Some((u16::from_be_bytes([hi, lo]), unit, function))
+}
+impl Link for Rc<RefCell<Bank>> {
+    fn exchange(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
+        self.try_borrow_mut().ok()?.exchange(frame)
+    }
 }
