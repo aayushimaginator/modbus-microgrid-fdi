@@ -4,3 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+modbus = { path = "../modbus" }
+nodes = { path = "../nodes" }
+
+[dev-dependencies]
+attacker = { path = "../attacker" }
+plant = { path = "../plant" }
+sim = { path = "../sim" }

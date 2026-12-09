@@ -15,6 +15,13 @@ dependencies = [
 [[package]]
 name = "defender"
 version = "0.1.0"
+dependencies = [
+ "attacker",
+ "modbus",
+ "nodes",
+ "plant",
+ "sim",
+]
 
 [[package]]
 name = "eval"
