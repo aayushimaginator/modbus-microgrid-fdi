@@ -5,6 +5,12 @@ version = 4
 [[package]]
 name = "attacker"
 version = "0.1.0"
+dependencies = [
+ "modbus",
+ "nodes",
+ "plant",
+ "sim",
+]
 
 [[package]]
 name = "defender"
