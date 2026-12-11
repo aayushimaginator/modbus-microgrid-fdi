@@ -68,3 +68,6 @@ impl Link for BiasSpoof {
         }
     }
 }
+pub type Clock = std::rc::Rc<std::cell::Cell<usize>>;
+mod replay;
+pub use replay::Replay;
