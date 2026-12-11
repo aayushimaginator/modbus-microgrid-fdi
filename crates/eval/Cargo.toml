@@ -4,3 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+plant = { path = "../plant" }
+nodes = { path = "../nodes" }
+sim = { path = "../sim" }
+attacker = { path = "../attacker" }
+defender = { path = "../defender" }
