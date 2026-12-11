@@ -209,3 +209,7 @@ pub enum Error {
 }
 mod observer;
 pub use observer::{Gains, Model, Observer, PowerEvent, PowerKind, Residual};
+mod mad;
+pub use mad::Mad;
+mod trusted;
+pub use trusted::Trusted;
