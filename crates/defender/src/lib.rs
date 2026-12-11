@@ -213,3 +213,5 @@ mod mad;
 pub use mad::Mad;
 mod trusted;
 pub use trusted::Trusted;
+mod fusion;
+pub use fusion::{Fusion, FusionConfig, FusionEvent, FusionKind, Policy};
