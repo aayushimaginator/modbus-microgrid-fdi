@@ -203,3 +203,9 @@ impl Link for Defender {
         Some(reply)
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    BadConfig,
+}
+mod observer;
+pub use observer::{Gains, Model, Observer, PowerEvent, PowerKind, Residual};
