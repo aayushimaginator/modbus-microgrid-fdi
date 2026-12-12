@@ -9,3 +9,12 @@ nodes = { path = "../nodes" }
 sim = { path = "../sim" }
 attacker = { path = "../attacker" }
 defender = { path = "../defender" }
+plotters = { version = "0.3", default-features = false, features = ["svg_backend", "line_series", "point_series"] }
+
+[[bin]]
+name = "plots"
+path = "src/bin/plots.rs"
+
+[[bin]]
+name = "cell"
+path = "src/bin/cell.rs"
