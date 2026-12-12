@@ -2,7 +2,7 @@
 
 A Rust simulation of a microgrid secondary frequency controller that polls generator units over a hand-written Modbus/TCP codec. Five attacker tiers forge the frequency readings; three defenders detect the forgery, identify the forged unit, correct the reading and log the correction. The study reports where these defences work and where they fail.
 
-Full report: [docs/report.md](docs/report.md)
+Full report: [docs/README.md](docs/README.md)
 
 ## Principal results
 
