@@ -2,6 +2,10 @@
 name = "eval"
 version = "0.1.0"
 edition = "2024"
+description = "Scenarios, calibration, metrics and plotting binaries for the evaluation"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 plant = { path = "../plant" }

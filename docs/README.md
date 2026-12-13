@@ -6,7 +6,7 @@ Aayush Singh, Department of Electrical and Electronics Engineering, NIT Goa. Dec
 
 ## Abstract
 
-This report studies forged frequency measurements in a simulated six-unit microgrid whose secondary frequency controller polls generator units over Modbus/TCP. The simulator is written in Rust and uses a hand-written Modbus codec. Five attacker tiers (blind bias, replay, ramp, stealth and collusion) are evaluated against three defenders: a median-based detector with a per-unit CUSUM that identifies, replaces and logs the forged reading; a model-based observer that alarms on a power residual and leaves traffic unaltered; and a fusion layer that combines the two and falls back to a held setpoint when the evidence cannot be pinned on a minority of units. At measurement noise between 0 and 20 mHz, four findings emerge. First, detection does not imply mitigation: the observer raises alarms in every tier, yet its late-time frequency error equals that of the undefended grid in all 25 tier–noise cases. Second, median-based attribution is exact while fewer than half of the units are forged and fails once half are. Third, fusion reduces the error under a three-of-six collusion from 30 mHz to 2.0 mHz without noise and to 11.6 mHz at 10 mHz noise. Fourth, the fusion fail-safe can add error: in four of the five replay cases, a fail-safe that started early in the run produced peaks of 34–45 mHz, and in the case analysed in detail the cause was a rollback reaching back past the response to a load step. The limitations of the study, including single-seed sweeps and an in-memory transport, are stated explicitly.
+This report studies forged frequency measurements in a simulated six-unit microgrid whose secondary frequency controller polls generator units over Modbus/TCP. The simulator is written in Rust and uses a hand-written Modbus codec. Five attacker tiers (blind bias, replay, ramp, stealth and collusion) are evaluated against three defenders: a median-based detector with a per-unit CUSUM that identifies, replaces and logs the forged reading; a model-based observer that alarms on a power residual and leaves traffic unaltered; and a fusion layer that combines the two and falls back to a held setpoint when the evidence cannot be pinned on a minority of units. At measurement noise between 0 and 20 mHz, four findings emerge. First, detection does not imply mitigation: the observer raises alarms in every tier, yet its late-time frequency error equals that of the undefended grid in all 25 tier–noise cases. Second, median-based attribution is exact while fewer than half of the units are forged and fails once half are. Third, fusion reduces the error under a three-of-six collusion from 30 mHz to 2.0 mHz without noise and to 11.6 mHz at 10 mHz noise. Fourth, the fusion fail-safe can add error: in four of the five replay cases, a fail-safe that started early in the run produced peaks of 34–45 mHz, and in the case analysed in detail the timing is consistent with a rollback reaching back past the response to a load step, although this was not isolated by varying the rollback depth. The limitations of the study, including single-seed sweeps and an in-memory transport, are stated explicitly.
 
 ## 1. Introduction
 
@@ -117,7 +117,7 @@ Two further defenders are implemented and unit-tested but do not appear in the e
 1. Median and fusion reduce the worst undetected error of single-unit attacks from the undefended level to about 2 mHz at low noise. The observer reaches this level less often and loses sensitivity as noise rises.
 2. The observer never reduces the late error, which equals the undefended value in all 25 tier–noise cases.
 3. Median attribution is exact below $n/2$ forged units and zero at $n/2$ and above. Observer attribution depends on topology.
-4. The fusion fail-safe reduces the late error of a three-of-six collusion from 30 mHz to between 2.0 and 11.6 mHz, at the cost of holding the setpoint and, in the replay tier, a rollback penalty.
+4. The fusion fail-safe reduces the late error of a three-of-six collusion from 30 mHz to between 2.0 and 11.6 mHz, at the cost of holding the setpoint and, in the replay tier, large early peaks when the fail-safe starts within the first 100 cycles.
 5. Stealth damage is bounded by the detector allowance and is not removed.
 
 ### 6.1 Undetected error
@@ -202,7 +202,7 @@ Figure 2 and Table 4 give the error that remains once the defence has acted. The
 
 Median repairs single-unit attacks (late error 0.0–4.04 mHz in blind, ramp and replay) but not collusion, where its late error remains at 29.6–30.0 mHz. With three of six units forged, the median of the other five readings is itself forged for every honest unit, and attribution fails (Section 6.3). Its *undetected* error in the same tier is small (2.3 mHz at $\sigma = 0$) because it alarms at once. A detection is therefore not a mitigation, and the undetected metric alone would conceal the difference.
 
-Fusion reduces the late error of collusion to 2.0 mHz at $\sigma = 0$ and 2 mHz, 3.3 mHz at 5, 11.6 mHz at 10 and 11.2 mHz at 20. It performs worse than median in two high-noise cases: blind at $\sigma = 20$ mHz (7.2 against 3.3 mHz) and stealth at $\sigma = 20$ mHz (3.9 against 1.9 mHz).
+Fusion reduces the late error of collusion to 2.0 mHz at $\sigma = 0$ and 2 mHz, 3.3 mHz at 5, 11.6 mHz at 10 and 11.2 mHz at 20. It performs worse than median in three cases: blind at $\sigma = 20$ mHz (7.2 against 3.3 mHz), stealth at $\sigma = 5$ mHz (1.3 against 1.0 mHz) and stealth at $\sigma = 20$ mHz (3.9 against 1.9 mHz).
 
 ### 6.3 Attribution
 
@@ -263,7 +263,7 @@ To locate the source of the replay peaks, the three replay lengths were run as s
 
 The fail-safe holds the oldest of the last 101 master-intended writes. At cycle 79 fewer than 101 writes exist, so the held write is the one from cycle 0, issued before the secondary response to the step at tick 0 had developed; holding it undoes that response, and the peak is 41.4 mHz. At cycle 156 the held write dates from about cycle 55. The longer observer lag at $\sigma = 10$ mHz delays the fail-safe beyond the first 100 cycles, which would explain the small peak at that noise level. The two cases agree with this account, but no controlled experiment, such as varying the rollback depth, was run to isolate it, and the cases at $\sigma = 0$, 2 and 20 mHz were not examined individually. Their peaks of 34–45 mHz are of the same size as the $\sigma = 5$ mHz case.
 
-A fail-safe that starts within the first 100 cycles of a run, which here are also the first 100 cycles after the load step, reaches back past the response to that step. The weakness lies in the fixed rollback depth and does not originate from the attack. A possible remedy, not implemented, is to roll back to the last write preceding the first alarm.
+A fail-safe that starts within the first 100 cycles of a run, which here are also the first 100 cycles after the load step, holds a write issued before the secondary response to that step. In the two cases examined, the large peak appears only when the fail-safe starts in that window, which points to the fixed rollback depth rather than to the attack. The evidence is circumstantial, and a rollback-depth sweep would settle it. A possible remedy, not implemented, is to roll back to the last write preceding the first alarm.
 
 ### 6.5 Audit log
 
@@ -276,7 +276,7 @@ For a blind bias of 60 mHz on unit 3 of a six-unit complete grid at $\sigma = 2$
 - **Statistics.** Experiment 1 has one seed per point and is calibrated on a seed set that includes its evaluation seed. Experiment 2 has 100 trials per point. No confidence intervals are drawn.
 - **Attackers.** The forged units are fixed in Experiment 1 (unit 3, or units 1 to 3). The stealth tier is tuned to the calibrated allowance of the median detector only; no tier is tuned to the observer or the fail-safe.
 - **Observer.** It requires an accurate model, and a 10 % error in the adverse direction blinds it. Its attribution was evaluated for one forged unit only.
-- **Fusion.** The fail-safe trades availability for safety, and its rollback can add error when it starts early (Section 6.4).
+- **Fusion.** The fail-safe trades availability for safety, and large peaks occur when it starts early in a run, probably because of its fixed rollback depth (Section 6.4).
 - **Scope of comparison.** The smoother and the trusted-unit detector are implemented but not evaluated, and no numerical comparison with published detectors was attempted.
 
 ## 8. Related work
@@ -297,7 +297,7 @@ cargo run --release -p eval --bin plots -- --out out --trials 100
 python3 tools/make_tables.py
 ```
 
-The `plots` binary writes the CSV files, the three SVG figures and the audit log to the `--out` directory; the committed copies are in `docs/figures`. Without `--trials`, Experiment 2 uses 12 trials. The per-attack runs of Table 8 use `crates/eval/src/bin/cell.rs`. The script `tools/make_tables.py` prints the tables of this report from the committed CSV files.
+The `plots` binary writes the CSV files, the three SVG figures and the audit log to the `--out` directory; the committed copies are in `docs/figures`. Without `--trials`, Experiment 2 uses 12 trials. The per-attack runs of Table 8 use `crates/eval/src/bin/cell.rs`. The script `tools/make_tables.py` prints the tables of this report from the committed CSV files and uses only the standard library; `tools/gen_pcap.py`, used for the Wireshark check in Section 2.2, requires the Python package scapy. The results were produced with Rust 1.97.0. The declared minimum, `rust-version = "1.88"`, is derived from the language features used (let chains) and from clippy's `incompatible_msrv` lint; it has not been compiled on that version.
 
 ## References
 

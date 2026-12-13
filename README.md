@@ -11,7 +11,7 @@ Six units, complete graph, measurement noise 0–20 mHz.
 - **Detection does not imply mitigation.** The model-based observer alarms in every attacker tier, but its late-time frequency error equals the undefended error in all 25 tier–noise cases.
 - **Attribution has a majority limit.** The median-based defender identifies the forged units exactly while fewer than half are forged, and fails at half.
 - **Fusion limits collusion.** Combining both defenders cuts the late error of a three-of-six collusion from 30 mHz to 2.0 mHz at zero noise and 11.6 mHz at 10 mHz noise.
-- **The fail-safe has a cost.** A fixed 100-cycle rollback can undo the response to a legitimate load step, producing peaks of 34–45 mHz in four of five replay cases.
+- **The fail-safe has a cost.** When it starts early in a run, its fixed 100-cycle rollback probably undoes the response to a legitimate load step, producing peaks of 34–45 mHz in four of five replay cases (not yet isolated by a rollback-depth sweep).
 
 ![Worst late error against noise, one panel per attacker tier](docs/figures/plot1b_residual.svg)
 
@@ -40,7 +40,7 @@ cp out/plot1.csv out/plot2.csv out/audit.csv out/plot1_undetected.svg out/plot1b
 python3 tools/make_tables.py
 ```
 
-Without `--trials`, the attribution experiment uses 12 trials; the committed results use 100.
+Without `--trials`, the attribution experiment uses 12 trials; the committed results use 100. `tools/make_tables.py` needs only the standard library; `tools/gen_pcap.py` (the Wireshark check) needs `scapy`. Results were produced with Rust 1.97.0; the declared minimum is 1.88.
 
 ## Limitations
 

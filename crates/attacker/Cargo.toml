@@ -2,6 +2,10 @@
 name = "attacker"
 version = "0.1.0"
 edition = "2024"
+description = "Forged-measurement attacker tiers as byte-level link decorators"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 modbus = { path = "../modbus" }

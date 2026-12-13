@@ -2,5 +2,9 @@
 name = "plant"
 version = "0.1.0"
 edition = "2024"
+description = "Phasor-level swing-equation microgrid model with RK4 integration and seeded PCG32 streams"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]

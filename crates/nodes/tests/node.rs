@@ -157,5 +157,7 @@ fn power_scaling() {
     assert_eq!(pu_to_milli(0.5), 500);
     assert_eq!(pu_to_milli(-0.1234), -123);
     assert_eq!(pu_to_milli(100.0), i16::MAX);
+    assert_eq!(pu_to_milli(-100.0), i16::MIN);
+    assert_eq!(pu_to_milli(f64::NAN), 0);
     assert_eq!(milli_to_pu(500), 0.5);
 }

@@ -1,5 +1,10 @@
 use std::f64::consts::PI;
 
+fn low32(x: u64) -> u32 {
+    let [a, b, c, d, ..] = x.to_le_bytes();
+    u32::from_le_bytes([a, b, c, d])
+}
+
 #[derive(Debug, Clone)]
 pub struct Rng {
     state: u64,
@@ -27,8 +32,8 @@ impl Rng {
     pub fn next_u32(&mut self) -> u32 {
         let old = self.state;
         self.state = old.wrapping_mul(6364136223846793005).wrapping_add(self.inc);
-        let xorshifted = (((old >> 18) ^ old) >> 27) as u32;
-        let rot = (old >> 59) as u32;
+        let xorshifted = low32(((old >> 18) ^ old) >> 27);
+        let rot = low32(old >> 59);
         xorshifted.rotate_right(rot)
     }
 
